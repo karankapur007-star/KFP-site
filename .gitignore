@@ -1,0 +1,17 @@
+# Private editing tools — NEVER publish these to the live site
+admin.html
+server.py
+.backups/
+
+# Internal / dev notes (not for the public)
+CLAUDE.md
+DEPLOY.md
+
+# OS / junk
+.DS_Store
+*.bak
+__pycache__/
+*.pyc
+
+# Keep everything else (index.html, thankyou.html, css/, js/, assets/,
+# sitemap.xml, robots.txt) — those ARE the public website.

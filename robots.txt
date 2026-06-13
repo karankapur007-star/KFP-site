@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /server.py
+Disallow: /thankyou.html
+Disallow: /.backups/
+
+Sitemap: https://www.kfpfasteners.com/sitemap.xml
