@@ -23,24 +23,18 @@ if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'Intersect
 // ===== Hero v2 =====
 const motionOK = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Ambient hero video — desktop only, skipped on data-saver connections
+// Ambient hero video — plays on mobile & desktop; skipped only on data-saver connections
 const heroVideo = document.querySelector('.hero-video');
 if (heroVideo && motionOK && !(navigator.connection && navigator.connection.saveData)) {
-  const desktopMQ = window.matchMedia('(min-width: 920px)');
-  const startHeroVideo = () => {
-    if (heroVideo.src) return;
-    heroVideo.src = heroVideo.dataset.src;
-    heroVideo.play().catch(() => {});
-    const reveal = () => {
-      if (heroVideo.currentTime > 0.45) {
-        heroVideo.classList.add('on');
-        heroVideo.removeEventListener('timeupdate', reveal);
-      }
-    };
-    heroVideo.addEventListener('timeupdate', reveal);
+  heroVideo.src = heroVideo.dataset.src;
+  heroVideo.play().catch(() => {});
+  const reveal = () => {
+    if (heroVideo.currentTime > 0.45) {
+      heroVideo.classList.add('on');
+      heroVideo.removeEventListener('timeupdate', reveal);
+    }
   };
-  if (desktopMQ.matches) startHeroVideo();
-  else desktopMQ.addEventListener('change', e => { if (e.matches) startHeroVideo(); }, {once: true});
+  heroVideo.addEventListener('timeupdate', reveal);
 }
 
 // Engineering drawing draws itself in, dimension text follows
