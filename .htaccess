@@ -1,0 +1,8 @@
+# Canonical host — send the non-www version to https://www.kfpfasteners.com
+# (Hostinger already forces HTTPS; this closes the remaining www gap so all
+# URL variants consolidate onto one address. Host-only rule = no CDN redirect loops.)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP_HOST} !^www\.kfpfasteners\.com$ [NC]
+  RewriteRule ^ https://www.kfpfasteners.com%{REQUEST_URI} [R=301,L]
+</IfModule>
