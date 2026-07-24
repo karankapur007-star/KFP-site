@@ -128,3 +128,7 @@ if (enqForm) {
     }
   });
 }
+
+// Footer year — auto-update so the copyright never goes stale
+const yrEl = document.getElementById('yr');
+if (yrEl) yrEl.textContent = new Date().getFullYear();

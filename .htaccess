@@ -1,8 +1,32 @@
-# Canonical host — send the non-www version to https://www.kfpfasteners.com
-# (Hostinger already forces HTTPS; this closes the remaining www gap so all
-# URL variants consolidate onto one address. Host-only rule = no CDN redirect loops.)
+# ============================================================
+#  Kapur Fasteners — server rules (canonical URL + security)
+# ============================================================
+
+# --- 1) Canonical host: send non-www to https://www.kfpfasteners.com ---
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{HTTP_HOST} !^www\.kfpfasteners\.com$ [NC]
   RewriteRule ^ https://www.kfpfasteners.com%{REQUEST_URI} [R=301,L]
 </IfModule>
+
+# --- 2) Security headers (defense-in-depth) ---
+<IfModule mod_headers.c>
+  # Force HTTPS in the browser for a year (prevents downgrade attacks)
+  Header always set Strict-Transport-Security "max-age=31536000"
+  # Stop browsers guessing file types (MIME-sniffing attacks)
+  Header always set X-Content-Type-Options "nosniff"
+  # Stop other sites embedding yours in a frame (clickjacking)
+  Header always set X-Frame-Options "SAMEORIGIN"
+  # Don't leak full URLs to other sites
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # Turn off browser features the site doesn't use
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+</IfModule>
+
+# --- 3) No directory listing ---
+Options -Indexes
+
+# --- 4) Block dotfiles and source/config files from public access ---
+<FilesMatch "^\.|\.(md|py|sh|bak|log|env|ini)$">
+  Require all denied
+</FilesMatch>
