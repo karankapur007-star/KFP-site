@@ -79,6 +79,33 @@ if (counters.length && 'IntersectionObserver' in window && motionOK) {
   counters.forEach(el => cio.observe(el));
 }
 
+// ===== Analytics: lead events =====
+// Pageviews come free from the gtag snippet in <head>. What matters for this
+// business is who reaches for the phone, WhatsApp or the enquiry form, so each
+// of those is its own event — mark them "Key events" in GA4 to count as leads.
+const track = (name, params) => {
+  if (typeof gtag === 'function') gtag('event', name, params || {});
+};
+
+// Phone taps — labelled by where on the page the number was tapped
+document.querySelectorAll('a[href^="tel:"]').forEach(a => {
+  a.addEventListener('click', () => {
+    track('click_call', {
+      number: a.getAttribute('href').replace('tel:', ''),
+      placement: a.closest('.hero-ctas') ? 'hero' : 'contact'
+    });
+  });
+});
+
+// WhatsApp taps
+document.querySelectorAll('a[href*="wa.me"]').forEach(a => {
+  a.addEventListener('click', () => {
+    track('click_whatsapp', {
+      placement: a.classList.contains('wa') ? 'floating_button' : 'enquiry_form'
+    });
+  });
+});
+
 // ===== Enquiry form (FormSubmit) =====
 const enqForm = document.getElementById('enq-form');
 if (enqForm) {
@@ -93,6 +120,8 @@ if (enqForm) {
     if (hasFile) {
       const next = document.getElementById('enq-next');
       if (next) next.value = location.origin + '/thankyou.html';
+      // Highest-intent lead we get: an enquiry that arrives with a drawing attached.
+      track('enquiry_with_drawing', { files: fileInput.files.length });
       return; // do not preventDefault
     }
 
@@ -112,6 +141,7 @@ if (enqForm) {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && String(json.success) === 'true') {
+        track('enquiry_submit', { files: 0 });
         enqForm.innerHTML =
           '<div class="form-done">' +
           '<h4>Thank you — your enquiry has reached us.</h4>' +
