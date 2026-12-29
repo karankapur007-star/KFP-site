@@ -250,7 +250,7 @@
       else if (!knownB) note.textContent = 'Thread length for this size is set to your drawing.';
       else note.textContent = p.noteText || '';
     }
-    const what = p.custom ? `a custom part (sketch: ${$('#c-head').selectedOptions[0].textContent}, M${m} x ${L} mm, grade ${st.grade}). I will send the drawing.` : `${T.tbd ? '' : p.name + ': '}${$('#desig').textContent.replace(/\s+/g, ' ')}.`;
+    const what = p.custom ? `a custom part (sketch: ${$('#c-head').selectedOptions[0].textContent}, M${m} x ${L} mm, grade ${st.grade}). I will send the drawing.` : `${T.tbd ? '' : p.name.replace(/, (DIN|ISO) \d+$/, '') + ': '}${$('#desig').textContent.replace(/\s+/g, ' ')}.`;
     $('#wa').href = 'https://wa.me/918860652022?text=' + encodeURIComponent(`Hello Kapur Fasteners, please quote for ${what} Quantity: `);
     document.querySelectorAll('.tbl tbody tr').forEach(tr => tr.classList.toggle('on', tr.dataset.size === st.size && (tr.closest('table').dataset.product || cfg.page) === st.product && (tr.closest('table').dataset.unit || 'mm') === st.unit));
     const other = $('#other');
