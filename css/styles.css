@@ -344,3 +344,15 @@ footer .fm{font-family:var(--font-mono);font-size:11.5px;letter-spacing:.12em}
   .hero-media::after{background:
     linear-gradient(180deg,rgba(11,31,63,.72) 0%,rgba(11,31,63,.55) 44%,rgba(11,31,63,.84) 100%)}
 }
+
+/* ===== Product page links (homepage catalogue) ===== */
+.prod{position:relative}
+.prod h3 a{color:inherit;text-decoration:none}
+.prod h3 a::before{content:"";position:absolute;inset:0;border-radius:7px} /* whole card is the link */
+.prod h3 a::after{content:"\2192";color:var(--kfp-blue);margin-left:.4em}
+.prod h3 a:focus-visible{outline:none}
+.prod h3 a:focus-visible::before{outline:2px solid var(--kfp-blue);outline-offset:2px}
+.prod [data-ke]{position:relative;z-index:1} /* keep card text clickable in admin.html */
+.prod-note h3 a{color:inherit;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.prod-more{margin-top:26px;font-size:15px;color:var(--ink-soft)}
+.prod-more a{display:inline-block;padding:8px 0;margin-left:14px;color:var(--kfp-blue);font-weight:600;text-decoration:underline;text-underline-offset:4px}
