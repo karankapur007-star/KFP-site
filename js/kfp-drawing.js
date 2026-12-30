@@ -24,7 +24,7 @@
   const sz = () => prod().sizes[st.size];
   const bFor = (d, L) => { if (!d.b) return null; const [b1, b2] = prod().bBands || [125, 200]; return L <= b1 ? d.b[0] : L <= b2 ? (d.b[1] ?? null) : (d.b[2] ?? null); };
   const COARSE = {5: .8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3};
-  let narrow = false, W = 1000;
+  let narrow = false, W = 1000, xMax = 1000;
 
   function el(tag, attrs, parent, text) {
     const e = document.createElementNS(NS, tag);
@@ -33,20 +33,20 @@
     (parent || svg).appendChild(e);
     return e;
   }
-  const fs = () => narrow ? 24 : 15;
+  const fs = () => narrow ? 24 : 17;
   const halfW = (label) => label.length * fs() * .31 + 3;
-  const clampX = (x, label) => Math.min(W - halfW(label), Math.max(halfW(label), x));
+  const clampX = (x, label) => Math.min(xMax - halfW(label), Math.max(halfW(label), x));
   function dimH(x1, x2, y, yFrom1, yFrom2, label, below, cls) {
     el('line', {x1, y1: yFrom1, x2: x1, y2: y + (below ? 6 : -6), class: 'ext'});
     el('line', {x1: x2, y1: yFrom2, x2, y2: y + (below ? 6 : -6), class: 'ext'});
     el('line', {x1, y1: y, x2, y2: y, class: 'dim', 'marker-start': 'url(#ar)', 'marker-end': 'url(#ar)'});
     el('text', {x: clampX((x1 + x2) / 2, label), y: below ? y + fs() + 5 : y - 8, 'text-anchor': 'middle', class: cls || ''}, null, label);
   }
-  function dimV(x, y1, y2, xFrom, label) {
+  function dimV(x, y1, y2, xFrom, label, ly) {
     el('line', {x1: xFrom, y1, x2: x + 6, y2: y1, class: 'ext'});
     el('line', {x1: xFrom, y1: y2, x2: x + 6, y2, class: 'ext'});
     el('line', {x1: x, y1, x2: x, y2, class: 'dim', 'marker-start': 'url(#ar)', 'marker-end': 'url(#ar)'});
-    el('text', {x: clampX(x, label), y: y1 - 12, 'text-anchor': 'middle'}, null, label);
+    el('text', {x: clampX(x, label), y: ly != null ? ly : y1 - 12, 'text-anchor': 'middle'}, null, label);
   }
   function hexagon(cx, cy, s, cls) { // vertical flats, corners top and bottom
     const R = s / Math.sqrt(3), pts = [];
@@ -80,14 +80,23 @@
     return {p, m: mm, d, raw, inch, tbd: !!raw.tbd, differs, head: p.head, b: null, full: v ? !!v.full : !!p.full, bm: v && v.bmT ? (v.bmT[st.size] || 0) : v && v.bm ? mm * v.bm : (d.bm || 0), equal: !!p.equal, inclHead: !!p.inclHead, angle: d.angle || p.angle || 90, sh: p.fit && d.ds ? d.ds : 0};
   }
 
-  function draw() {
+  function drawOnce(o) {
     const T = part(), {p, m, d, head} = T, L = T.inch ? st.len * 25.4 : st.len;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    narrow = svg.clientWidth > 0 && svg.clientWidth < 640;
+    const cw = svg.clientWidth;
+    narrow = cw > 0 && cw < 640;
     svg.classList.toggle('narrow', narrow);
-    W = narrow ? 600 : 1000;
-    const sideW = narrow ? 470 : 660, x0 = narrow ? 40 : 60;
+    // wide screens: one drawing unit is one screen pixel, so text stays the same size at any width
+    W = narrow ? 600 : Math.round(Math.min(1200, Math.max(640, cw || 1000)));
+    const endView0 = head !== 'none' && !T.tbd;
+    // phones: the end view sits beside the side view, not under it, so the drawing stays short
+    const sideW = narrow ? (endView0 ? 330 : 540) : W - 340, x0 = narrow ? 24 : 60;
     const s = d.s || 0;
+    // end view labels on phones; the side view's labels stop short of them
+    const evLabs = [s && head !== 'carriage' ? 's ' + u(s) : '', head !== 'hex' ? (head === 'flange' || head === 'square' ? 'dc ' + u(d.dc) : 'dk ' + u(d.dk)) : ''];
+    const evHalf = Math.max(42 + 14, ...evLabs.map(t => t ? halfW(t) + 4 : 0));
+    const exN = W - evHalf;
+    xMax = narrow && endView0 ? exN - evHalf - 6 : W;
     const headDia = {hex: s * 1.1547, flange: Math.max(d.dc || 0, s * 1.1547), socket: d.dk, csk: d.dk, carriage: d.dk, button: d.dk, plow: d.dk, square: Math.max(d.dc || 0, s), none: 0}[head];
     const headLen = head === 'none' ? 0 : d.k;
     // thread length for this length; inch tables step at 6″ (bolts) or 10″ and 16″ (studs)
@@ -97,19 +106,33 @@
     const shank = T.inclHead ? Math.max(L - headLen, 1) : p.overall ? Math.max(L - T.bm, 1) : L;
     const total = headLen + T.bm + shank;
     const maxDia = Math.max(headDia, m, T.sh);
-    const sc = Math.min(sideW / total, (narrow ? 110 : 150) / maxDia);
+    // the drawn length grows with the slider (by the square root, so short parts stay readable);
+    // within one drawing, lengths and diameters keep the same scale
+    const lMax = +$('#len').max || 330, Lmax = T.inch ? lMax * 25.4 : lMax;
+    const totalMax = Math.max(total, headLen + T.bm + (T.inclHead ? Math.max(Lmax - headLen, 1) : p.overall ? Math.max(Lmax - T.bm, 1) : Lmax));
+    const sc = Math.min(o.fit ? sideW / total : sideW * Math.sqrt(total / totalMax) / total, (narrow ? 100 : T.inclHead ? 80 : 100) / maxDia);
     const hy = Math.max(maxDia * sc, 40);
     const twoBelow = head === 'flange' || head === 'square' || head === 'carriage' || head === 'none' || T.inclHead;
-    const extra = twoBelow ? (narrow ? 46 : 36) : 0;
+    // wide screens try the head dimension (c, f or k) on the same row as b; a second row only if they would meet
+    const one = !narrow && !o.two && head !== 'none';
+    const y2off = one ? 0 : (narrow ? 46 : 32);
+    const extra = twoBelow ? y2off : 0;
     const endView = head !== 'none' && !T.tbd;
     // a short head next to a short part: lift the k dimension onto its own row so it can't run into L
     const xk0 = x0 + headLen * sc, xs0 = xk0 + T.bm * sc, xe0 = xs0 + shank * sc;
     const tw = t => t.length * fs() * 0.62;
     const kLab = T.tbd ? 'head to order' : 'k ' + u(d.k), lLab = 'L ' + u(L);
     const up = headLen && !T.inclHead && Math.abs(clampX((xs0 + xe0) / 2, lLab) - clampX((x0 + xk0) / 2, kLab)) < (tw(kLab) + tw(lLab)) / 2 + 10 ? 44 : 0;
-    const H = Math.round(hy + 200 + extra + up + (narrow && endView ? 2 * 80 + 140 : 0));
+    // the thread size label sits just above the thread end; if it would run into the length label, it moves up a row
+    const fam = (st.std || '').toUpperCase();
+    const thLab = T.inch ? (fam === 'BSW' || fam === 'BSF' ? `${st.size} ${fam}` : `${st.size}-${d.tpi} ${fam}`) : `M${m}×${d.p}`;
+    const hit = !!o.lift, thLift = hit ? fs() + 12 : 0;
+    const cy = (narrow ? 74 : 66) + up + thLift + hy / 2;
+    // wide screens: the end view never drops below a set size, so it stays larger than the side view's head
+    const eR = endView ? (narrow ? 42 : Math.max(44, Math.min(headDia * sc, 100) / 2)) : 0;
+    const ecy = narrow ? Math.max(cy, 118) : Math.max(cy, eR + (head === 'hex' ? 22 : 58));
+    const H = Math.round(Math.max(cy + hy / 2 + extra + (narrow ? 84 : 92), endView ? ecy + eR + (narrow ? 80 : 94) : 0));
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const cy = 96 + up + hy / 2;
     const defs = el('defs', {});
     const mk = el('marker', {id: 'ar', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse'}, defs);
     el('path', {d: 'M0,1 L10,5 L0,9 z', fill: '#1A4FA0'}, mk);
@@ -180,26 +203,30 @@
     if (T.bm) dimH(xh, xs, yTop, cy - r - 4, cy - r - 4, (T.equal ? 'b ' : 'bm ') + u(T.bm));
     if (head === 'none') {
       if (!p.overall) dimH(xs, xe, yTop, cy - r - 4, cy - r - 4, (p.lSym || 'L') + ' ' + u(L));
-      dimH(xh, xe, bot + 36 + (narrow ? 46 : 36), cy + r + 4, cy + r + 4, p.overall ? 'L ' + u(L) : 'overall ' + u(L + T.bm), true);
+      dimH(xh, xe, bot + 36 + (narrow ? 46 : 32), cy + r + 4, cy + r + 4, p.overall ? 'L ' + u(L) : 'overall ' + u(L + T.bm), true);
     } else if (T.inclHead) {
       dimH(xh, xe, yTop, top - 4, cy - r - 4, 'L ' + u(L));
-      dimH(xh, xk, bot + 36 + (narrow ? 46 : 36), bot + 4, cy + r + 4, (p.kSym || 'k') + ' ' + u(d.k), true);
+      dimH(xh, xk, bot + 36 + y2off, bot + 4, cy + r + 4, (p.kSym || 'k') + ' ' + u(d.k), true);
     } else dimH(xs, xe, yTop, cy - r - 4, cy - r - 4, lLab);
     const yBot = bot + 36;
+    if (one) {
+      const s1 = xt > xs + 1 ? xt : (!T.bm && (!T.inclHead || !knownB)) ? xs : null;
+      const e2 = T.inclHead ? xk : (head === 'flange' || head === 'square') && !T.tbd && !p.cHide ? xk : head === 'carriage' ? xk + d.f * sc : null;
+      if (s1 != null && e2 != null && e2 > s1 - 14) o.needTwo = true;
+    }
     if (xt > xs + 1) dimH(xt, xe, yBot, cy + r + 4, cy + r + 4, 'b ' + (d.brange && !T.b ? d.brange : u(b)), true);
     else if (!T.bm && (!T.inclHead || !knownB)) dimH(xs, xe, yBot, cy + r + 4, cy + r + 4, knownB ? (narrow ? 'full thread' : 'threaded to the head') : 'thread to drawing', true);
-    if ((head === 'flange' || head === 'square') && !T.tbd && !p.cHide) dimH(xk - d.c * sc, xk, yBot + (narrow ? 46 : 36), cy + d.dc * sc / 2 + 4, cy + d.dc * sc / 2 + 4, 'c ' + u(d.c), true);
-    if (head === 'carriage') dimH(xk, xk + d.f * sc, yBot + (narrow ? 46 : 36), cy + d.v * sc / 2 + 4, cy + d.v * sc / 2 + 4, 'f ' + u(d.f), true);
-    const fam = (st.std || '').toUpperCase();
-    const thLab = T.inch ? (fam === 'BSW' || fam === 'BSF' ? `${st.size} ${fam}` : `${st.size}-${d.tpi} ${fam}`) : `M${m}×${d.p}`;
-    dimV(xe + 30, cy - r, cy + r, xe + 4, thLab);
+    if ((head === 'flange' || head === 'square') && !T.tbd && !p.cHide) dimH(xk - d.c * sc, xk, yBot + y2off, cy + d.dc * sc / 2 + 4, cy + d.dc * sc / 2 + 4, 'c ' + u(d.c), true);
+    if (head === 'carriage') dimH(xk, xk + d.f * sc, yBot + y2off, cy + d.v * sc / 2 + 4, cy + d.v * sc / 2 + 4, 'f ' + u(d.f), true);
+    dimV(xe + 30, cy - r, cy + r, xe + 4, thLab, hit ? yTop - 8 - up - thLift : null);
+    svg.lastChild.classList.add('th');
     if (T.sh && xt > xs + 4) { const sl = p.fit ? 'ds ' + u(T.sh) : 'Ø' + u(T.sh) + (narrow ? '' : ' shoulder'); el('text', {x: clampX((xs + xt) / 2, sl), y: cy + Math.max(rsh, r) + fs(), 'text-anchor': 'middle'}, null, sl); }
 
     // end view
     if (endView) {
-      const ex = narrow ? W / 2 : 900;
-      const ecy = narrow ? hy + 200 + extra + up + 120 : cy;
-      const k2 = (narrow ? 160 : Math.min(headDia * sc, 150)) / headDia;
+      const n0 = svg.childNodes.length;
+      const ex = narrow ? exN : W - 100;
+      const k2 = 2 * eR / headDia;
       const R = headDia * k2 / 2;
       if (['flange', 'socket', 'csk', 'carriage', 'button', 'plow', 'square'].includes(head)) el('circle', {cx: ex, cy: ecy, r: R, class: 'part'});
       if (head === 'hex' || head === 'flange' || ((head === 'socket' || head === 'csk' || head === 'button') && s)) hexagon(ex, ecy, s * k2);
@@ -214,7 +241,7 @@
         el('line', {x1: ex - sw / 2, y1: ecy, x2: ex - sw / 2, y2: sy + 6, class: 'ext'});
         el('line', {x1: ex + sw / 2, y1: ecy, x2: ex + sw / 2, y2: sy + 6, class: 'ext'});
         el('line', {x1: ex - sw / 2, y1: sy, x2: ex + sw / 2, y2: sy, class: 'dim', 'marker-start': 'url(#ar)', 'marker-end': 'url(#ar)'});
-        el('text', {x: ex, y: sy + fs() + 5, 'text-anchor': 'middle', class: differs ? 'rev' : ''}, null, (head === 'socket' || head === 'csk' || head === 'button' ? 'socket s ' : 's ') + u(s));
+        el('text', {x: ex, y: sy + fs() + 5, 'text-anchor': 'middle', class: differs ? 'rev' : ''}, null, (!narrow && (head === 'socket' || head === 'csk' || head === 'button') ? 'socket s ' : 's ') + u(s));
         if (differs) { const tx = ex + sw / 2 + 14, ty = sy + 4; el('path', {d: `M${tx},${ty - 13} L${tx + 8},${ty + 1} L${tx - 8},${ty + 1} Z`, class: 'revtri'}); }
       }
       if (head !== 'hex') {
@@ -225,7 +252,9 @@
         el('line', {x1: ex - w2 / 2, y1: dy, x2: ex + w2 / 2, y2: dy, class: 'dim', 'marker-start': 'url(#ar)', 'marker-end': 'url(#ar)'});
         el('text', {x: ex, y: dy - 8, 'text-anchor': 'middle'}, null, lab);
       }
-      if (!narrow) el('text', {x: ex, y: H - 14, 'text-anchor': 'middle', class: 'cap'}, null, 'End view, enlarged');
+      if (!narrow) el('text', {x: ex, y: H - 14, 'text-anchor': 'middle', class: 'cap'}, null, 2 * eR > headDia * sc * 1.15 ? 'End view, enlarged' : 'End view');
+      const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'ev');
+      g.append(...Array.from(svg.childNodes).slice(n0)); svg.appendChild(g);
     }
     if (!narrow) el('text', {x: x0, y: H - 14, class: 'cap'}, null, p.custom ? 'Sketch for enquiry, not to any standard. All sizes in mm.' : `Side view, drawn to scale. ${T.tbd ? 'Head made to order' : stdName()}, all sizes in ${T.inch ? 'inches' : 'mm'}.`);
 
@@ -246,7 +275,7 @@
       if (T.tbd) note.textContent = p.tbdNote ? p.tbdNote.replace('{size}', T.inch ? st.size + '″' : st.size) : 'Made to order. The head size is confirmed with your order.';
       else if (runsToHead && fullV) note.textContent = `At ${lenTxt(st.len)} the thread runs to the head, so this length is normally ordered as ${fullV.std[st.std] || Object.values(fullV.std)[0]}.`;
       else if (!T.inch && lim && L > lim) note.textContent = `${stdName()} lists M${m} up to ${lim} mm. At ${L} mm the part is made to your drawing.`;
-      else if (differs) note.innerHTML = `<b>Across flats differs at M${m}:</b> ISO ${d.s.iso} mm, DIN ${d.s.din} mm. Spanner sizes are not interchangeable.`;
+      else if (differs) note.innerHTML = `<b>Across flats differs at M${m}:</b> ISO ${T.raw.s.iso} mm, DIN ${T.raw.s.din} mm. Spanner sizes are not interchangeable.`;
       else if (!knownB) note.textContent = 'Thread length for this size is set to your drawing.';
       else note.textContent = p.noteText || '';
     }
@@ -259,6 +288,25 @@
       if (!onPage && p.url) { other.hidden = false; other.innerHTML = ''; const a = document.createElement('a'); a.href = p.url; a.textContent = `${p.name} page`; other.append('Full size table: ', a); }
       else other.hidden = true;
     }
+  }
+
+  // labels must not touch: if they do, draw the part to fill the width, then move the thread label up a row
+  function clash() {
+    const vb = svg.viewBox.baseVal, ev = svg.querySelector('g.ev'), E = ev && ev.getBBox();
+    const ts = [...svg.querySelectorAll('text')].map(t => ({t, b: t.getBBox(), inEv: ev && ev.contains(t)}));
+    const ov = (A, B) => A.x < B.x + B.width - 1 && B.x < A.x + A.width - 1 && A.y < B.y + B.height - 1 && B.y < A.y + A.height - 1;
+    for (let i = 0; i < ts.length; i++) {
+      const A = ts[i].b;
+      if (A.x < -1 || A.y < -1 || A.x + A.width > vb.width + 1 || A.y + A.height > vb.height + 1) return true;
+      if (E && !ts[i].inEv && ov(A, E)) return true;
+      for (let j = i + 1; j < ts.length; j++) if (ov(A, ts[j].b)) return true;
+    }
+    return false;
+  }
+  function draw() {
+    const o = {}; drawOnce(o);
+    if (!svg.getBBox) return;
+    if (o.needTwo || clash()) { drawOnce({two: true}); if (clash()) { drawOnce({two: true, fit: true}); if (clash()) drawOnce({two: true, fit: true, lift: true}); } }
   }
 
   function build() {
@@ -282,7 +330,10 @@
     (p.sizeOrder || Object.keys(p.sizes)).forEach(k => { const d = p.sizes[k]; const b = document.createElement('button'); b.type = 'button'; b.textContent = p.isInch ? k + '″' : k; b.dataset.size = k; if (!p.isInch && typeof d.s === 'object' && d.s.iso !== d.s.din) b.className = 'diff'; if (d.tbd) { b.className = 'tbd'; b.title = 'Made to order'; } b.addEventListener('click', () => { st.size = k; sync(); }); sb.append(b); });
     if (!p.sizes[st.size]) { const ks = p.sizeOrder || Object.keys(p.sizes); st.size = ks[Math.floor(ks.length / 2)]; }
     const tb = Object.values(p.sizes).some(d => d.tbd), df = !p.isInch && Object.values(p.sizes).some(d => typeof d.s === 'object' && d.s.iso !== d.s.din);
-    $('#size-hint').textContent = 'Size' + (df ? ' (red line: ISO and DIN heads differ)' : '') + (tb ? (df ? '; dashed: made to order' : ' (dashed: made to order)') : '');
+    const sn = $('#size-note'), hints = [];
+    if (df) hints.push('Red line: ISO and DIN heads differ.');
+    if (tb) hints.push('Dashed: made to order.');
+    sn.textContent = hints.join(' '); sn.hidden = !hints.length;
     sync();
   }
 
@@ -296,7 +347,8 @@
     st.len = Math.round(st.len / step) * step;
     if (st.len < mn) st.len = mn;
     if (st.len > +lr.max) st.len = +lr.max;
-    lr.value = st.len; $('#lenout').value = lenTxt(st.len);
+    $('#len-min').textContent = lenTxt(mn); $('#len-max').textContent = lenTxt(+lr.max);
+    showLen();
     const gl = grades(), g = $('#grade');
     if (g.dataset.list !== gl.join('|')) { g.innerHTML = ''; gl.forEach(x => { const o = document.createElement('option'); o.textContent = x; g.append(o); }); g.dataset.list = gl.join('|'); }
     if (!gl.includes(st.grade)) st.grade = gl[0];
@@ -313,7 +365,25 @@
     });
     document.querySelectorAll('#sizes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === st.size));
     $('#product').value = st.product;
+    // the closed "More options" line shows what is chosen inside it
+    const sum = [];
+    if (!$('#ctl-std').hidden) sum.push((p.stdLabels && p.stdLabels[st.std]) || stdName());
+    sum.push(st.grade);
+    if (v) sum.push(v.label.replace(/\s*\(.*\)$/, ''));
+    $('#more-sum').textContent = sum.join(', ');
     draw();
+  }
+  function showLen() {
+    const lr = $('#len');
+    lr.value = st.len; $('#lenout').value = lenTxt(st.len);
+    const pct = (st.len - lr.min) / ((lr.max - lr.min) || 1) * 100;
+    lr.style.setProperty('--pct', pct.toFixed(1) + '%');
+    $('#len-dn').disabled = st.len <= +lr.min; $('#len-up').disabled = st.len >= +lr.max;
+  }
+  function stepLen(dir) {
+    const lr = $('#len'), step = +lr.step;
+    st.len = Math.min(+lr.max, Math.max(+lr.min, Math.round((st.len + dir * step) / step) * step));
+    showLen(); draw();
   }
 
   $('#product').addEventListener('change', (e) => { st.product = e.target.value; build(); });
@@ -327,8 +397,14 @@
     st.size = ks.reduce((a, k) => Math.abs(dOf(k) - dmm) < Math.abs(dOf(a) - dmm) ? k : a, ks[0]);
     build();
   }));
-  $('#len').addEventListener('input', (e) => { st.len = +e.target.value; $('#lenout').value = lenTxt(st.len); draw(); });
-  $('#grade').addEventListener('change', (e) => { st.grade = e.target.value; draw(); });
+  $('#len').addEventListener('input', (e) => { st.len = +e.target.value; showLen(); draw(); });
+  $('#len-dn').addEventListener('click', () => stepLen(-1));
+  $('#len-up').addEventListener('click', () => stepLen(1));
+  // wide screens show the extra choices open in the left column; phones fold them into one line
+  const more = $('#more'), wide = window.matchMedia('(min-width: 1000px)');
+  const setMore = () => { more.open = wide.matches; };
+  setMore(); if (wide.addEventListener) wide.addEventListener('change', setMore);
+  $('#grade').addEventListener('change', (e) => { st.grade = e.target.value; sync(); });
   document.querySelectorAll('#custom input, #custom select').forEach(i => i.addEventListener('input', draw));
   $('#copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#desig').textContent.replace(/\s+/g, ' ')); $('#copy').textContent = 'Copied'; }
